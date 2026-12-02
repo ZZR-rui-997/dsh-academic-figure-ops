@@ -55,10 +55,10 @@ cp -r skills/academic-figure-ops ~/.dsh/skills/
 - 它检查图**能不能看清、有没有画错**，不判断数字背后的科学结论对不对。
 - CFD 那一节写的是一条常见的 Fluent/CFD-Post 做法；换别的软件，云图配色和色标位置要自己替换步骤。
 - 案例库是**用合成数据演示版式**，不是数据集。
-- 包内不含、也不需要任何厂商软件、第三方图库或受版权保护的图件。
+- 包内不含、也不需要任何厂商软件或专有图件；随包的第三方样式表、图鉴与辅助脚本按各自许可证分发，见 `THIRD_PARTY.md`。
 
 ## 许可与素材
 
-代码、文字与 `icon.png` 采用 MIT（见 `LICENSE`）。19 张案例预览由包内配方用合成数据渲染，同样按 MIT 授权。**不转发行任何第三方图件**：案例卡只描述版式，预览展示的是本包自己的代码按该版式画出来的结果。
+代码、文字与 `icon.png` 采用 MIT（见 `LICENSE`）。19 张案例预览由包内配方用合成数据渲染，同样按 MIT 授权。`skills/academic-figure-ops/absorbed/` 下的第三方资产（matplotlib 样式表、图鉴、参考文档与辅助脚本）按各自许可证（MIT / Apache-2.0）分发，来源仓库与许可证文件逐条列在 `THIRD_PARTY.md`。
 
 文中提到的产品与公司名（Fluent、ANSYS、matplotlib、DeepSeek Harness）归各自所有者，本包与它们没有隶属或背书关系。

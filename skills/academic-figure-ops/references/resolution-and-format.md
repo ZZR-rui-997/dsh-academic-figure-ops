@@ -56,7 +56,7 @@
 > 印刷 = 23.666 × 5.7677 ÷ 13.1133 = **10.41 pt**。刻度 21.412 → **9.42 pt**。
 
 **⚠ 唯一真实缺口：分幅标号没加粗。** `figstyle.panel()` 里 annotate 没有
-`fontweight`，`rcParams['font.weight']` 是 `'normal'`。国内学位论文/中文期刊一般
+`fontweight`，`rcParams['font.weight']` 是 `'normal'`。国内学位稿件/中文期刊一般
 不强制，但投 Science 系（含 Science Advances）时必须加。要加就在调用处写
 `ax.annotate(..., fontweight="bold")`，或给 `panel()` 传参——**目前没有这个参数，
 需要时自己改**。

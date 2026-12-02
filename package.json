@@ -1,6 +1,6 @@
 {
   "name": "dsh-academic-figure-ops",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Figure production rules for academic papers: compute the printed font size from your text width, verify the exported pixels, and pick a chart type that matches the message.",
   "type": "module",
   "license": "MIT",
@@ -42,6 +42,7 @@
     "icon.png",
     "README.md",
     "README.zh.md",
+    "THIRD_PARTY.md",
     "LICENSE"
   ],
   "engines": {

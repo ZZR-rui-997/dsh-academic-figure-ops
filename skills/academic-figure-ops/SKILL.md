@@ -3,7 +3,7 @@ name: academic-figure-ops
 description: 学术插图的操作规程与可执行工具——版心宽度可参数化的字号反算链、落盘尺寸与分辨率验收、CFD 后处理云图成图范式、按论证意图选图型、审丑清单、示意图与流程图双轨画法、图件案例卡体例。当你要画新图、调字号、改 figsize、判断"这张图印在纸上字够不够大"、给一批图统一风格、或把落盘图批量过验收时，先读它。附两个可直接运行的脚本：figstyle.py（样式的唯一实现）与 check_figure.py（只读验收器）。
 whenToUse: 出图、改字号、改画布尺寸、判断落盘图是否达标、批量统一图风格、写图注与分幅标号、做示意图或流程图、给 CFD 结果出云图、投稿前查 dpi 与矢量格式时。
 metadata:
-  version: 1.0.2
+  version: 1.0.3
   license: MIT
   tags: [figures, matplotlib, typography, cfd, publication-quality]
   requires: [numpy, matplotlib, Pillow]
@@ -21,7 +21,7 @@ metadata:
 
 ## 零、怎么用（安装、依赖、自检）
 
-**装法 A（个人 skill 目录）**：把整个 `academic-figure-ops/` 目录放进 `~/.dsh/skills/`，保持 `scripts/`、`references/`、`assets/` 的相对结构不变（脚本按相对位置找同目录的 `references/`）。会话会自动发现它。
+**装法 A（个人 skill 目录）**：把整个 `academic-figure-ops/` 目录放进 `~/.dsh/skills/`，保持 `scripts/`、`references/`、`assets/`、`absorbed/` 的相对结构不变（脚本按相对位置找同目录的 `references/`）。会话会自动发现它。
 
 **装法 B（bundle）**：安装 `dsh-academic-figure-ops` bundle，一条命令装进当前 profile（版本要求以 bundle manifest 为准）。
 
@@ -425,9 +425,29 @@ academic-figure-ops/
 │   ├── schematic-and-flowchart.md    示意图/流程图双轨画法（七原型/规格单/语义色/验收）
 │   ├── tavotto-inspired-rules.md     七条硬规矩细则（图文件契约 / preflight 四级 / 克制原则 / 多子图 / 字重 / 禁止绕路 / 期刊体例 + 口径对表）
 │   └── case-card.md                  图件案例卡体例（模板/词表/分级/范例）
+├── absorbed/                         2026-12-02 第三方资产级吸收（来源与许可见包根 THIRD_PARTY.md）
+│   ├── scienceplots/                 SciencePlots（MIT）：期刊风格 mplstyle 样式表
+│   ├── nature-figure/                nature-figure（Apache-2.0）：图形契约 + 语义色板 + chart-atlas 图鉴
+│   └── academic-figures/             academic-figures（MIT）：期刊参数卡 JSON + 像素级重叠验收脚本
 └── assets/
     └── case-gallery/                 19 ×（.md + .py + .png）+ lib/ 共享模块
 ```
+
+### absorbed 资产用法（2026-12-02 吸收）
+
+- **期刊风格快速档**：画 IEEE / Nature 系投稿图时，可在 `figstyle.apply_style()` 之后按需叠加
+  `absorbed/scienceplots/{ieee,nature}.mplstyle`（把该目录加入 matplotlib style 搜索路径后
+  `plt.style.use(...)`）；中文字体行取 `cjk-sc-font.mplstyle`。主样式仍是 `figstyle.py` 的唯一实现。
+- **图型选择第 4 依据**：`absorbed/nature-figure/assets/chart-atlas/` 的 10 张基准图鉴
+  （柱/线/热图/散点/雷达/分布/森林/面积/图像版/网络）；语义色板
+  （baseline #484878 / delta_up #2E9E44 / delta_down #E53935）并入 `anti-patterns.md` 的审丑参照；
+  panel label 规格（小写粗体 22 pt、`transAxes(-0.05, 1.06)`）与 `figstyle.panel()` 对照后统一。
+- **像素级第二验收**：标签重叠肉眼难辨时跑 `absorbed/academic-figures/` 目录里的
+  `verify_overlap_pixel.py`（先 `pip install scipy`）；
+  `journal/cn-core.json` 等期刊参数卡与 `references/hard-params.md` 对照后取严者
+  （两个脚本为可选资产，缺依赖时按需安装）。
+
+各目录内的 `LICENSE` / `LICENSE.txt` 原样保留；来源仓库、许可证与搬入形态见包根 `THIRD_PARTY.md`。
 
 **分工一句话**：
 
@@ -443,6 +463,6 @@ academic-figure-ops/
 - **不接管统计**：n=3 要不要画柱、显著性怎么标，`references/chart-selection.md` 给判据，但统计检验本身不在范围内。
 - **不管正文排版**：图注字号、图表编号、题注位置，以及正文口径、项目流程、评审与交付流程，各有专门 skill 或工具负责。**制图只管图；正文口径、项目流程另有专门 skill，别在这里掺。**
 - **素材库是参考不是模板**：19 个案例教图型与手法；不许为了“像案例”牺牲字号与分辨率，验收线不变。
-- **多栈策略**：正文图一律 matplotlib（可复现、可审计）。plotly / scienceplots 之类可以做交互探索或样式参考，但**成图不得直接进正文**——它们不带本 skill 的字号/版心保证，须在 matplotlib 里按 `figstyle` 重画，或在交付记录里注明例外原因。
+- **多栈策略**：正文图一律 matplotlib（可复现、可审计）。plotly / scienceplots 之类可以做交互探索或样式参考（包内 `absorbed/scienceplots/` 提供期刊风格样式表），但**成图不得直接进正文**——它们不带本 skill 的字号/版心保证，须在 matplotlib 里按 `figstyle` 重画，或在交付记录里注明例外原因。
   **3D 渲染栈**：真三维场景（三维几何体、等值面、相界面、多机位组合）用 `pyvista`（VTK 底座，本文实测 0.49.3 / VTK 9.7.1）。它只负责渲染，2D 云图仍走 matplotlib + `figstyle`；渲染帧落盘后同样要过 `check_figure.py`。用法、光照与配色、三个实测坑见 `references/cfd-3d-render.md`；这条路不依赖 Blender / ParaView。
 - **版心宽示例值不是标准**：14.65 cm 只是“A4 + 3.17 cm 页边距”这一种常见排版的量法；换模板就换值，公式与脚本都不用改。

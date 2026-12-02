@@ -56,10 +56,10 @@ Requirements: Python 3.10+, `matplotlib` (tested with 3.11) and `numpy` (tested 
 - It checks whether a figure is **readable and correctly drawn**, not whether the science behind the numbers is right.
 - The CFD section describes one common Fluent/CFD-Post workflow; other tools need their own steps for contour styling and colour-bar placement.
 - The recipes use synthetic data to demonstrate layout. They are not datasets.
-- No vendor software, no third-party image libraries and no copyrighted figure files are bundled or required.
+- No vendor software or proprietary figure files are bundled. Third-party style sheets, chart atlases and helper scripts are redistributed under their own licenses; see `THIRD_PARTY.md`.
 
 ## License and assets
 
-Code, text and `icon.png` are MIT (see `LICENSE`). The 19 case previews are rendered by the bundled recipes from synthetic data and are covered by the same MIT license. No third-party figures are redistributed: the case cards describe a layout and the preview shows what this package's own code produces from it.
+Code, text and `icon.png` are MIT (see `LICENSE`). The 19 case previews are rendered by the bundled recipes from synthetic data and are covered by the same MIT license. Third-party assets bundled under `skills/academic-figure-ops/absorbed/` (matplotlib style sheets, a chart atlas, reference docs and helper scripts) keep their own licenses — MIT and Apache-2.0 — and are listed with their source repositories and license files in `THIRD_PARTY.md`.
 
 Product and company names mentioned (Fluent, ANSYS, matplotlib, DeepSeek Harness) are trademarks of their respective owners. This package is not affiliated with or endorsed by any of them.

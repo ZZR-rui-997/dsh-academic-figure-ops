@@ -108,5 +108,5 @@ permitted）、来源原文、`coverage.result=not_stated`（≠ 未规定）**�
 | 字号下限 | 8 pt（最终有效） | 10.5 pt ±5%（印刷 pt） | **本 skill**（它的 preflight 会放过 9 pt 的图，这边不会） |
 | 双栏宽 | 150 mm | 你自己量出的正文宽度（示例值 146.5 mm，即 14.65 cm） | **本 skill**（用它的 override 表达，别改默认值） |
 | 线宽 | 0.5 / 0.75 / 1.0 / 1.5 四档 | 未定死，随图 | 参考 |
-| 色系 | Scientific colour maps（batlow / roma） | Okabe-Ito + 自定义 INK/CMAP 系 | **本 skill**（论文已在用）；禁 jet / rainbow 这条两边一致 |
+| 色系 | Scientific colour maps（batlow / roma） | Okabe-Ito + 自定义 INK/CMAP 系 | **本 skill**（正文已在用）；禁 jet / rainbow 这条两边一致 |
 | 轴标题 | `Title (unit)` + bold | `量 / 单位` 斜线式 + normal | **本 skill**（中文出版物习惯），bold 见第五条 |
