@@ -3,7 +3,7 @@ name: academic-figure-ops
 description: 学术插图的操作规程与可执行工具——版心宽度可参数化的字号反算链、落盘尺寸与分辨率验收、CFD 后处理云图成图范式、按论证意图选图型、审丑清单、示意图与流程图双轨画法、图件案例卡体例。当你要画新图、调字号、改 figsize、判断"这张图印在纸上字够不够大"、给一批图统一风格、或把落盘图批量过验收时，先读它。附两个可直接运行的脚本：figstyle.py（样式的唯一实现）与 check_figure.py（只读验收器）。
 whenToUse: 出图、改字号、改画布尺寸、判断落盘图是否达标、批量统一图风格、写图注与分幅标号、做示意图或流程图、给 CFD 结果出云图、投稿前查 dpi 与矢量格式时。
 metadata:
-  version: 1.0.3
+  version: 1.1.0
   license: MIT
   tags: [figures, matplotlib, typography, cfd, publication-quality]
   requires: [numpy, matplotlib, Pillow]
@@ -383,7 +383,8 @@ recipe: <配方脚本路径，或“无”>  preview: <预览图路径>
 ## 复现        <配色值、关键参数、容易踩的坑；有脚本就写运行方式>
 ```
 
-模板全文、`purpose` 词表（11 类，含频次分布）、`wow` 分级标准、三个拆解范例，见 `references/case-card.md`。
+模板全文、`purpose` 词表（11 类，含频次分布）、`wow` 分级标准、三个拆解范例，见 `references/case-card.md`；
+中文论文领域版式范式 8 条（对比组图对齐律、色标贯通律等，36 卡样本+证据分级），见同文件 §九。
 
 ## 十、案例库：19 个可跑配方
 
