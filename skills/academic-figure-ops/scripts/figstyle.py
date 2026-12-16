@@ -1,35 +1,32 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""figstyle — 学术插图样式的唯一实现（这套规程）
+"""figstyle — 论文插图样式的唯一实现（本课题）
 
 设计原则（为什么这样写）
 ------------------------
-1. **只有一个实现**。样式函数（use_size / apply_style / panel）很容易被每个
-   出图脚本各抄一份，改一处漏三处。本模块是唯一副本，其余脚本只 import。
+1. **只有一个实现**。此前 use_size/apply_style/panel 在 4 个脚本里各有一份
+   （gen_roughness_set.py / verify_library.py / make_fig_jrc_ambiguity.py /
+   make_fig_native_vs_custom.py），改一处漏三处。本模块是唯一副本。
 
 2. **反算链的唯一正确形式**是：
 
        印刷字号[pt] = 设定字号[pt] × 版心宽[in] ÷ 落盘图实际宽[in]
-       版心宽[in]   = TEXT_WIDTH_CM ÷ 2.54（默认 14.65 cm，可覆盖）
+       版心宽 = 14.65 cm = 5.7677 in
        落盘图实际宽[in] = 像素宽 ÷ dpi
 
    注意分母是**落盘图的实际宽**，不是 figsize 宽——`bbox_inches='tight'`
-   会把画布裁到内容边界，两者不等（实测：多数图落在 figsize 的 96–101%，
-   三维图低到 76%）。把 figsize 宽当分母是常见的错误算法。
+   会把画布裁到内容边界，两者不等（实测 10 张第 2 章图：9 张落在 figsize 的
+   96–101%，三维图低到 76%）。把 figsize 宽当分母是常见的错误算法。
 
-3. **版心宽度不是常数**。默认 14.65 cm 只是"A4 + 左右各 3.17 cm 页边距"
-   这一种版式的常见值。换纸张/换页边距时先量出自己的正文宽度，再调
-   ``set_text_width_cm(你的值)``，整条反算链和所有字号换算会自动跟着变。
-   文档里出现"14.65"处一律指默认值，不是硬编码。
-
-4. **不猜，量**。`fit_and_save()` 会真落盘、真读像素、真回算，迭代到收敛，
+3. **不猜，量**。`fit_and_save()` 会真落盘、真读像素、真回算，迭代到收敛，
    并把每一轮的数字返回给调用者，而不是"设好了应该就对"。
 
 需要的解释器
 ------------
-必须是有 numpy + matplotlib 的解释器：不是所有环境里排第一的 python 都装了
-这两个包，用它 import 本模块会 ModuleNotFoundError。先
-``python -c "import numpy, matplotlib, PIL"`` 验证，不要凭 PATH 顺序猜。
+必须是有 numpy + matplotlib 的解释器。本机 PATH 上排第一的那个 python
+**没有 numpy/matplotlib**，用它 import 本模块会 ModuleNotFoundError。
+具体是哪个解释器、怎么验证，见 SKILL.md 的「解释器」一节（那里写具体路径，
+本模块保持与机器无关，以便拷到别的机器/别人复核时仍能 import）。
 """
 
 from __future__ import annotations
@@ -40,104 +37,27 @@ from pathlib import Path
 import matplotlib
 
 # --------------------------------------------------------------------------
-# 常量：默认值取自"A4 + 左右各 3.17 cm 页边距"的常见版式口径
+# 常量：全部来自第 2 章已定稿图件的实测口径，不是拍脑袋
 # --------------------------------------------------------------------------
 
-#: `fit_and_save()` 专用的补偿因子（见下）。默认 1.0 = 不改任何行为；
-#: 只有 fit_and_save 在迭代时临时改它，并在 finally 里还原。
-#
-# 为什么需要它：调用者写的 `makefig(w)` 用**同一个 w** 同时建 figsize 和
-# 调 use_size(w)，于是
-#     printed = (10.5·w/TW)·TW / (α·w) = 10.5/α
-# **与 w 无关**，只由 tight 裁切比 α 决定。所以"改画布宽"这条路根本改不动
-# printed（旧版就是在这里走偏的：它每轮令 w ← α·w，w 一路缩到 2.7 in，
-# 产出 919×496 px 的废图，还不报错）。真正要调的是"字号相对画布的比例"，
-# 即这个补偿因子：令 c = target·α/10.5，则 printed = 10.5·c/α = target。
-_FIT_SCALE = 1.0
-
-#: 页面正文版心宽 [cm]。**默认 14.65 = A4 + 左右各 3.17 cm 页边距的常见值**。
-#: 换纸张/换页边距时改这里——推荐调 ``set_text_width_cm(你的值)``（会一并
-#: 重算 K/FS/FT 并刷新已生效的 rcParams）；也可直接给 TEXT_WIDTH_CM 赋值后
-#: 调一次 ``apply_style()``。所有长度换算都经由本变量，代码里没有别处写死。
+#: Word 正文版心宽（A4 纸 11906 twips 页宽 − 左右各 1800 twips 边距 = 8306 twips）
 TEXT_WIDTH_CM = 14.65
-TEXT_WIDTH_IN = TEXT_WIDTH_CM / 2.54          # 默认 = 5.767716535433071 in
+TEXT_WIDTH_IN = TEXT_WIDTH_CM / 2.54          # = 5.767716535433071 in
 
-#: 图内轴标签目标印刷字号（中文五号 10.5 pt，比正文小四 12 pt 小一号）
+#: 图内轴标签目标印刷字号（五号 10.5 pt，比正文小四 12 pt 小一号）
 TARGET_LABEL_PT = 10.5
 #: 刻度数字与图例目标印刷字号（9.5 pt）
 TARGET_TICK_PT = 9.5
 
-#: 判定容差。已定稿图件的实测范围约 10.39–10.96 pt（±5% 内全部达标），
+#: 判定容差。第 2 章 10 张实测范围 10.39–10.96 pt（±5% 内全部达标），
 #: 故 ±5% 是"已达成"的经验带；单图自检用更严的 ±2%。
 TOL_PASS = 0.05
 TOL_TIGHT = 0.02
 
 DEFAULT_DPI = 300
 
-#: use_size() 最近一次的画布宽 [in]；set_text_width_cm() 用它重算 K/FS/FT。
-_CANVAS_W_IN = 13.0
-#: apply_style() 是否已调用过；set_text_width_cm() 据此决定要不要刷新 rcParams。
-_STYLE_APPLIED = False
-
-
-def cm2in(cm: float) -> float:
-    """cm → in。所有长度换算都走这里，别处不要再写 ``/ 2.54`` 字面量。"""
-    return cm / 2.54
-
-
-def set_text_width_cm(value: float) -> float:
-    """把版心宽度设为 ``value`` cm，并按**当前画布宽**重算 K/FS/FT。
-
-    默认值是 14.65 cm（A4 + 左右各 3.17 cm 页边距）。换纸张、换页边距、
-    投期刊（单栏/双栏正文宽度各不相同）时，先量出自己的正文宽度再调本函数，
-    反算链与字号换算就会整体跟着变——这正是本模块不把 14.65 写成字面量的
-    原因。
-
-    Parameters
-    ----------
-    value : float
-        页面正文宽度 [cm]，必须为正。
-
-    Returns
-    -------
-    float
-        生效后的 TEXT_WIDTH_CM。
-
-    Notes
-    -----
-    本函数会重算模块级 K/FS/FT。若此前已调用过 ``apply_style()``（通常经由
-    ``use_size()``），会再刷一次 rcParams；否则只更新常量，保持导入无副作用。
-    已落盘的图不会变，需要重新出图才会用上新版心。
-    """
-    global TEXT_WIDTH_CM, TEXT_WIDTH_IN, K, FS, FT
-    v = float(value)
-    if not (v > 0.0):
-        raise ValueError(f"版心宽度必须为正，收到 {value!r}")
-    TEXT_WIDTH_CM = v
-    TEXT_WIDTH_IN = cm2in(v)
-    K = _CANVAS_W_IN * _FIT_SCALE / TEXT_WIDTH_IN
-    FS = TARGET_LABEL_PT * K
-    FT = TARGET_TICK_PT * K
-    if _STYLE_APPLIED:
-        apply_style()
-    return TEXT_WIDTH_CM
-
-
-def _ensure_width_consistent() -> None:
-    """兜底同步：允许调用者绕开 ``set_text_width_cm()``，直接改模块级的
-    ``TEXT_WIDTH_CM``。
-
-    直接赋值只会改那一个名字，``TEXT_WIDTH_IN``/K/FS/FT 会留在旧值上，静默算错。
-    本函数在所有读这些派生量的入口被调用：一旦发现不同步，就按当前
-    ``TEXT_WIDTH_CM`` 重算一遍。正常走 ``set_text_width_cm()`` 时是空操作。
-    """
-    if abs(TEXT_WIDTH_IN - cm2in(TEXT_WIDTH_CM)) > 1e-9:
-        set_text_width_cm(TEXT_WIDTH_CM)
-
-
 # 这些在 use_size() 里被重算，模块级保留是为了兼容既有脚本的写法
-# （13.0 是旧实现里默认画布宽的兼容值，不代表版心）
-K = _CANVAS_W_IN * _FIT_SCALE / TEXT_WIDTH_IN
+K = 13.0 / TEXT_WIDTH_IN
 FS = TARGET_LABEL_PT * K
 FT = TARGET_TICK_PT * K
 
@@ -170,8 +90,6 @@ CMAP_AP = matplotlib.colors.LinearSegmentedColormap.from_list(
 
 def apply_style() -> None:
     """把当前 K/FS/FT 写进 rcParams。由 use_size() 调用，一般不用直接调。"""
-    _ensure_width_consistent()
-    global _STYLE_APPLIED
     matplotlib.rcParams.update({
         "font.family": ["Times New Roman", "SimSun"],
         "font.size": FS,
@@ -199,8 +117,25 @@ def apply_style() -> None:
         "legend.fancybox": False,
         "savefig.dpi": DEFAULT_DPI,
         "figure.dpi": 120,
+        # SVG 母版（savefig_svg 每张图顺带落的矢量备份）保留 <text> 真文字，
+        # 别的电脑打开不缺字的前提是查看器有同款字体；不设则默认 'path'
+        # 文字转轮廓——不缺字但字不可编辑。两难取「可编辑」：母版本来是给
+        # 后期改字/改版式用的（2026-11-24 实测口径，见 resolution-and-format.md §⚠4）。
+        "svg.fonttype": "none",
     })
-    _STYLE_APPLIED = True
+
+
+# `fit_and_save()` 专用的补偿因子（见下）。默认 1.0 = 不改任何行为；
+# 只有 fit_and_save 在迭代时临时改它，并在 finally 里还原。
+#
+# 为什么需要它：调用者写的 `makefig(w)` 用**同一个 w** 同时建 figsize 和
+# 调 use_size(w)，于是
+#     printed = (10.5·w/TW)·TW / (α·w) = 10.5/α
+# **与 w 无关**，只由 tight 裁切比 α 决定。所以"改画布宽"这条路根本改不动
+# printed（旧版就是在这里走偏的：它每轮令 w ← α·w，w 一路缩到 2.7 in，
+# 产出 919×496 px 的废图，还不报错）。真正要调的是"字号相对画布的比例"，
+# 即这个补偿因子：令 c = target·α/10.5，则 printed = 10.5·c/α = target。
+_FIT_SCALE = 1.0
 
 
 def use_size(canvas_w_in: float) -> float:
@@ -210,14 +145,11 @@ def use_size(canvas_w_in: float) -> float:
     所以直接用 figsize 宽做近似即可；要精确到 ±2% 请用 `fit_and_save()`，
     它会实测后自动补偿（补偿的是字号比例，不是画布宽）。
 
-    缩放比由"当前版心宽"决定（见 `set_text_width_cm()`）：画布宽恰好等于
-    版心宽时 K=1、设定字号即印刷字号；画布越宽 K 越大。
+    既有 4 个脚本里的同名函数与本函数语义一致，可直接替换 import。
     """
     if canvas_w_in <= 0:
         raise ValueError(f"画布宽度必须为正，收到 {canvas_w_in!r}")
-    _ensure_width_consistent()
-    global K, FS, FT, _CANVAS_W_IN
-    _CANVAS_W_IN = float(canvas_w_in)
+    global K, FS, FT
     K = canvas_w_in * _FIT_SCALE / TEXT_WIDTH_IN
     FS = TARGET_LABEL_PT * K
     FT = TARGET_TICK_PT * K
@@ -377,20 +309,71 @@ def saved_width_in(png_path: str | Path, dpi: float | None = None) -> float:
 def printed_pt(set_pt: float, actual_width_in: float) -> float:
     """反算印刷字号 [pt]。
 
-        printed = set_pt × 版心宽[in] ÷ 落盘图实际宽
+        printed = set_pt × 版心宽 ÷ 落盘图实际宽
 
-    版心宽读的是当前 TEXT_WIDTH_CM（默认 14.65 cm ⇒ 5.7677 in）。
     例：设定 23.7 pt、落盘图宽 12.5 in
-        → 23.7 × 5.7677 ÷ 12.5 = 10.94 pt  ✓（落在 10.5 pt 目标带内）
-    反例：设定 10.5 pt、落盘图宽 ≈ 版心宽（5.77 in）
+        → 23.7 × 5.7677 ÷ 12.5 = 10.94 pt  ✓（第 2 章量级）
+    反例：设定 10.5 pt、落盘图宽 5.77 in
         → 10.5 × 5.7677 ÷ 5.77 = 10.50 pt
-    反例：设定 10.5 pt、落盘图宽 10.2 in（画布远宽于版心）
+    反例：设定 10.5 pt、落盘图宽 10.2 in（第 3/4 章的实际情况）
         → 10.5 × 5.7677 ÷ 10.2 = 5.94 pt  ✗（正是要抓的失配）
     """
     if actual_width_in <= 0:
         raise ValueError(f"落盘图宽度必须为正，收到 {actual_width_in!r}")
-    _ensure_width_consistent()
     return set_pt * TEXT_WIDTH_IN / actual_width_in
+
+
+# --------------------------------------------------------------------------
+# SVG 母版：每张收敛 PNG 顺带落一份同名 .svg（矢量备份，正文仍用 PNG）
+# --------------------------------------------------------------------------
+
+def _save_svg_master(fig, out_path, savefig_kw) -> str | None:
+    """把已画好的 fig 再存一份同名 .svg（矢量母版）。失败只降级不抛。
+
+    为什么这样做：正文/构建链只用 PNG（pandoc 无 rsvg-convert 时 SVG 进
+    docx 只有 Word 2016+ 能看，WPS 可能空白——2026-12-16 实测），但导师
+    「方便以后编辑」的诉求走矢量母版：线条天然可编辑，apply_style 已设
+    svg.fonttype='none' 保留 <text> 真文字。SVG 出错不应影响 PNG 主产物。
+    返回落盘路径；None 表示没落（异常已打 stderr）。
+    """
+    try:
+        svg_path = Path(out_path).with_suffix(".svg")
+        kw = dict(savefig_kw)          # 不共享调用者的 dict
+        kw.pop("format", None)         # 防调用者锁死 format 覆盖后缀意图
+        # M1（2026-12-16 盲审必改项）：可编辑性只靠全局 rcParams['svg.fonttype']
+        # 不保险——P7 实测其它代码把 rcParams 翻回 'path' 时 <text>=0，
+        # "中文可检索"静默失效。落盘时就地强制，与本函数的职责声明对齐。
+        with matplotlib.rc_context({"svg.fonttype": "none"}):
+            fig.savefig(str(svg_path), bbox_inches="tight", **kw)
+        return str(svg_path)
+    except Exception as e:  # noqa: BLE001  母版失败不影响主产物
+        import sys as _sys
+        print(f"[figstyle] SVG 母版落盘失败（不影响 PNG）：{type(e).__name__}: {e}",
+              file=_sys.stderr)
+        return None
+
+
+def _redraw_save_svg(makefig, canvas_w_in, out_path, savefig_kw) -> str | None:
+    """收敛后重画一遍（同 w、同 _FIT_SCALE）拿活 fig 落 SVG 母版。
+
+    为什么重画而不是在 close 前存：PNG 落盘在 err 判定之前，而"收敛与否"
+    要等 saved_width_in 量完才知道；此时 fig 已被 finally close。
+    重画代价是收敛轮多画一次（makefig 是纯函数式回调，无副作用）；
+    use_size/apply_style 由 makefig 自己调用，与 PNG 版本完全同参，字号
+    补偿与 PNG 一致。失败只降级不抛（同 _save_svg_master）。
+    """
+    try:
+        fig = makefig(canvas_w_in)
+        try:
+            return _save_svg_master(fig, out_path, savefig_kw)
+        finally:
+            import matplotlib.pyplot as plt
+            plt.close(fig)
+    except Exception as e:  # noqa: BLE001
+        import sys as _sys
+        print(f"[figstyle] SVG 母版重画失败（不影响 PNG）：{type(e).__name__}: {e}",
+              file=_sys.stderr)
+        return None
 
 
 # --------------------------------------------------------------------------
@@ -423,10 +406,10 @@ def fit_and_save(
     out_path : 落盘路径（.png）
     canvas_w_in : 画布宽度 [in]。它决定**像素宽**（≈ canvas_w_in × dpi），
         而 tight 会把落盘宽裁到 α×canvas（α 常见 0.82–0.98），所以有效分辨率
-        = saved_width_in×dpi ÷ 版心宽[in]，**不是** canvas_w_in×dpi ÷ 版心宽。
+        = saved_width_in×dpi ÷ 5.7677 in，**不是** canvas_w_in×dpi ÷ 5.7677。
         实测（dpi=300，1:0.43 单图）：13 in → 556 dpi、14 in → 598、15 in → 640、
         16 in → 682。要线条图 600 dpi 请给 **≥14.5 in**（想留余量给 15–16）。
-        ⚠ 别把画布宽直接设成版心宽（默认 5.77 in 量级）：那只有 300 dpi。
+        ⚠ 别给 5.77：那只有 300 dpi，达不到线条图要求。
     target_pt : 目标印刷字号，默认 10.5
     tol : 相对容差，默认 0.02（±2%）
     max_iter : 最多迭代次数
@@ -434,7 +417,8 @@ def fit_and_save(
     返回
     ----
     dict(converged, canvas_w_in, saved_width_in, set_pt, printed_pt,
-         iterations, fit_scale, effective_canvas_w_in, path, history)
+         iterations, fit_scale, effective_canvas_w_in, path, history,
+         svg_path)
 
     其中 ``effective_canvas_w_in`` = ``canvas_w_in × fit_scale``，即
     "若不用 fit_and_save、手工写 ``use_size(该值)`` 也能得到同样字号"的那个宽度，
@@ -456,7 +440,13 @@ def fit_and_save(
     正确做法是固定 w、只调 c：令 c ← target·α/10.5，一轮即可精确命中；
     由于 α 会随字号极轻微变化，最多 2–3 轮。
 
-    调用者要读 `converged`，**不要假定它一定收敛**。
+    调用者要读 `converged`，**不要假定它一定收敛**。`svg_path` 两个分支都
+    在：收敛且落盘成功=路径字符串，否则 None（未收敛不落 SVG）。
+
+    S1（2026-12-16 盲审建议项，写进文档）：``makefig`` 必须是**纯函数式
+    回调**——fit_and_save 会以同一个 w 调它两次（PNG 一轮 + 收敛后 SVG 重画
+    一轮）。makefig 若有副作用（如往外部 list 里累计、改 rcParams），PNG 与
+    SVG 内容会静默分叉。
 
     两点语义说明（第 4 轮复核实测发现，易误读）：
     1. `converged=False` 时返回的 `fit_scale` 是**下一轮的建议值**
@@ -478,6 +468,7 @@ def fit_and_save(
     printed = math.nan
     saved_in = math.nan
     set_pt = math.nan
+    _svg_done: str | None = None
     prev_scale = _FIT_SCALE
     scale = 1.0
 
@@ -515,6 +506,10 @@ def fit_and_save(
             set_pt = TARGET_LABEL_PT * (w * scale / TEXT_WIDTH_IN)
             printed = printed_pt(set_pt, saved_in)
             err = abs(printed - target_pt) / target_pt
+            # err 收敛才落 SVG 母版（PNG 已落、fig 已 close——SVG 需要活的 fig，
+            # 所以放在 close 之前单独重画判断：收敛则用刚才那版参数重画一次）
+            if err <= tol:
+                _svg_done = _redraw_save_svg(makefig, w, out_path, savefig_kw)
             history.append({
                 "iter": i, "canvas_w_in": round(w, 4),
                 "saved_w_in": round(saved_in, 4),
@@ -524,6 +519,7 @@ def fit_and_save(
             if err <= tol:
                 return {
                     "converged": True, "path": str(out_path),
+                    "svg_path": _svg_done,
                     "canvas_w_in": round(w, 4), "saved_width_in": round(saved_in, 4),
                     "set_pt": round(set_pt, 3), "printed_pt": round(printed, 3),
                     "iterations": i, "fit_scale": round(scale, 6),
@@ -539,6 +535,9 @@ def fit_and_save(
 
     return {
         "converged": False, "path": str(out_path),
+        "svg_path": _svg_done,   # M2（盲审必改）：未收敛分支也带该键（None），
+        #                          旧调用方 r["svg_path"] 不会 KeyError；
+        #                          未收敛本就不落 SVG，值为 None 即"没落"。
         "canvas_w_in": round(w, 4), "saved_width_in": round(saved_in, 4),
         "set_pt": round(set_pt, 3), "printed_pt": round(printed, 3),
         "iterations": max_iter, "fit_scale": round(scale, 6),
@@ -586,28 +585,23 @@ def _selftest(verbose: bool = True) -> int:
     # ======================================================================
     # 设计原则：期望值一律写**黄金字面量**，不用本模块的常量或函数现算
     # ======================================================================
-    # 旧版自检在这里是 `check("版心宽 in", TEXT_WIDTH_IN, "14.65 / 2.54 的
-    # 现算值")`——左右两边是同一个式子，恒为真；`check("某量级",
-    # printed_pt(23.7, 12.5), 用 TEXT_WIDTH_IN 重写一遍的式子)` 更是把被测
-    # 函数原样抄了一遍当期望值。结果是：把 TARGET_LABEL_PT 改成 12、把
-    # use_size 里的 K 除以 2、把刻度长 3.0K 改成 5.0K，**自检全都照样报
-    # "全部通过"**。
+    # 旧版自检在这里是 `check("版心宽 in", TEXT_WIDTH_IN, 14.65 / 2.54)`——
+    # 左右两边是同一个式子，恒为真；`check("第2章量级", printed_pt(23.7, 12.5),
+    # 23.7*TEXT_WIDTH_IN/12.5)` 更是把被测函数原样重写了一遍当期望值。
+    # 结果是：把 TARGET_LABEL_PT 改成 12、把 use_size 里的 K 除以 2、
+    # 把刻度长 3.0K 改成 5.0K，**自检全都照样报"全部通过"**（复核人实测）。
     #
     # 所以下面每个期望值都是独立的字面量，来源写在注释里。它们只在这一处出现，
     # 与模块常量**没有任何代码联系**——改坏了实现，数字就对不上。
     #
-    # 这些黄金值定义在"默认版心 14.65 cm"这一个参考点上（14.65 是文档写的
-    # 默认值，不是实现里的硬编码）。若调用者已改过 TEXT_WIDTH_CM，本自检先钉
-    # 回默认再验、最后还原；"版心可覆盖"这件事由第 1b 节单独验。
-    #
     # 黄金值来源（独立算式，与实现无共享代码）：
-    #   5.767716535433071 = 14.65 / 2.54          （默认版心的定义）
+    #   5.767716535433071 = 14.65 / 2.54          （版心的定义）
     #   2.253924914675768 = 13.0 / 5.7677165354   （use_size(13) 的 K）
     #   23.666211604095558 = 10.5 × 2.25392491    （use_size(13) 的 font.size）
     #   21.412286689419794 = 9.5 × 2.25392491     （use_size(13) 的 tick 字号）
     #   10.409252669039144 = 23.66621160 × 5.7677165354 / 13.1133333333
-    #                        （一张实图：3934px @300dpi = 13.1133333 in）
-    #   6.761774744027303 = 3.0 × 2.25392491      （刻度长；参考实现是同值）
+    #                        （第2章 fig1 实测：3934px@300dpi = 13.1133333 in）
+    #   6.761774744027303 = 3.0 × 2.25392491      （刻度长；第2章源码是同值）
     #   1.465051194539249 = 0.65 × 2.25392491     （轴线宽/刻度宽）
     #   3.831672354948805 = 1.7 × 2.25392491      （次刻度长）
     #   1.239658703071672 = 0.55 × 2.25392491     （次刻度宽）
@@ -615,34 +609,8 @@ def _selftest(verbose: bool = True) -> int:
     #   1062.992125984251970 = 90/25.4 × 300      （Elsevier 单栏照片 1063px）
     # ======================================================================
 
-    # --- 1. 版心宽度：先验恒等式（与具体数值无关），再验可参数化 ---
-    _REF_CM = 14.65                    # 黄金字面量所在的参考版心（文档默认值）
-    _orig_cm = TEXT_WIDTH_CM
-    set_text_width_cm(_REF_CM)
-    # 恒等式：inch 口径必须、且只能由 TEXT_WIDTH_CM 经 cm2in() 得到。
-    # 这里比的是**当前** TEXT_WIDTH_CM，不写死具体数字——换版心后依然成立。
-    check("版心恒等式 TEXT_WIDTH_IN == cm2in(TEXT_WIDTH_CM)",
-          TEXT_WIDTH_IN, cm2in(TEXT_WIDTH_CM), tol=1e-12)
-    check("cm2in 定义 2.54cm == 1in", cm2in(2.54), 1.0, tol=1e-15)
-
-    # --- 1b. 版心可覆盖：改宽度后，同一设定的印刷字号必须按比例变 ---
-    _p_ref = printed_pt(10.5, 5.0)     # 同一落盘宽 5.0 in 下的参考印刷字号
-    _k_ref = use_size(13.0)            # 同一画布宽 13 in 下的参考 K
-    set_text_width_cm(12.0)
-    check("TEXT_WIDTH_IN 跟随 TEXT_WIDTH_CM", TEXT_WIDTH_IN, 12.0 / 2.54,
-          tol=1e-12)
-    check("印刷字号 ∝ 版心宽（12.0/14.65）",
-          printed_pt(10.5, 5.0) / _p_ref, 12.0 / _REF_CM, tol=1e-12)
-    check("K 反比于版心宽（14.65/12.0）", use_size(13.0) / _k_ref,
-          _REF_CM / 12.0, tol=1e-12)
-
-    # --- 1c. 兜底：绕开 set_text_width_cm() 直接改模块级常量也必须生效 ---
-    globals()["TEXT_WIDTH_CM"] = 15.0   # 故意只改这一个，制造派生量不同步
-    check("直接赋值 TEXT_WIDTH_CM 后派生量自动同步",
-          printed_pt(10.5, 5.0), 10.5 * cm2in(15.0) / 5.0, tol=1e-12)
-    check("同步后 TEXT_WIDTH_IN 一致", TEXT_WIDTH_IN, 15.0 / 2.54, tol=1e-12)
-    # 黄金值必须在参考版心下验；调用者原来的版心在收尾处还原
-    set_text_width_cm(_REF_CM)
+    # --- 1. 版心常量 ---
+    check("版心宽 in", TEXT_WIDTH_IN, 5.767716535433071, tol=1e-12)
 
     # --- 2. use_size() 必须真的改 rcParams（旧版从不调用它）---
     try:
@@ -664,7 +632,7 @@ def _selftest(verbose: bool = True) -> int:
               1.465051194539249, tol=1e-12)
         check("xtick.minor.width", matplotlib.rcParams["xtick.minor.width"],
               1.239658703071672, tol=1e-12)
-        # 刻度方向与四边轴（期刊图件常见口径）
+        # 刻度方向与四边轴（第 2 章图件口径）
         ok_d = (matplotlib.rcParams["xtick.direction"] == "in"
                 and matplotlib.rcParams["ytick.direction"] == "in"
                 and matplotlib.rcParams["xtick.top"] is True
@@ -683,15 +651,15 @@ def _selftest(verbose: bool = True) -> int:
         fails.append("use_size")
 
     # --- 3. printed_pt()：独立黄金值，不是把公式重写一遍 ---
-    # 一张实图：3934px @300dpi = 13.11333... in，脚本调 use_size(13)，
+    # 第 2 章 fig1：3934px @300dpi = 13.11333... in，脚本调 use_size(13)，
     # 故设定字号 = 10.5 × 2.25392491 = 23.6662116 pt
-    check("printed_pt(宽画布实图)", printed_pt(23.666211604095558, 3934 / 300.0),
+    check("printed_pt(第2章fig1)", printed_pt(23.666211604095558, 3934 / 300.0),
           10.409252669039144, tol=1e-12)
-    # 恒等：设定字号 × 版心 ÷ 版心 = 设定字号本身（对任意当前版心都成立）
-    check("printed_pt 等宽恒等", printed_pt(10.5, TEXT_WIDTH_IN), 10.5,
+    # 恒等：设定字号 × 版心 ÷ 版心 = 设定字号本身
+    check("printed_pt 等宽恒等", printed_pt(10.5, 5.767716535433071), 10.5,
           tol=1e-12)
-    # 画布远宽于版心的失配：10.5 pt 画在 10.2 in 上
-    check("printed_pt(画布过宽失配)", printed_pt(10.5, 10.2),
+    # 第 3/4 章实际失配：10.5 pt 画在 10.2 in 上
+    check("printed_pt(第3/4章失配)", printed_pt(10.5, 10.2),
           5.937355257063456, tol=1e-12)
     # 300dpi 像素宽阈值（resolution-and-format.md 里的 3461）
     check("600dpi 所需像素宽", 600 * TEXT_WIDTH_IN, 3460.629921259842831,
@@ -944,7 +912,7 @@ def _selftest(verbose: bool = True) -> int:
             out(f"  [FAIL] 9f 契约校验抛错异常类型 {type(e).__name__}: {e}")
             fails.append("makefig 契约校验")
 
-    # --- 10. panel 分幅标号字重（默认 bold，weight 可覆盖）---
+    # --- 10. panel 分幅标号字重（2026-11-25 债务清偿：默认 bold，weight 可覆盖）---
     try:
         _fig10, _ax10 = _plt.subplots(figsize=(4, 3))
         apply_style()
@@ -964,10 +932,37 @@ def _selftest(verbose: bool = True) -> int:
         out(f"  [FAIL] panel weight: {type(e).__name__}: {e}")
         fails.append("panel weight")
 
-    # 收尾：黄金值验完后，还原调用者原来的版心（不把 14.65 强加给调用者）
-    if abs(_orig_cm - _REF_CM) > 1e-12:
-        set_text_width_cm(_orig_cm)
-        out(f"  [INFO] 已还原调用者版心 TEXT_WIDTH_CM={TEXT_WIDTH_CM:g}")
+    # --- 11. SVG 母版双出（2026-12-16）：收敛 PNG 时同名 .svg 也落盘 ---
+    try:
+        with _tf.TemporaryDirectory() as _td3:
+            _p3 = Path(_td3) / "fit_svg.png"
+            _r3 = fit_and_save(_mkfig_ok, _p3, canvas_w_in=13.0,
+                               tol=0.02, max_iter=5)
+            _svg3 = Path(_r3["svg_path"]) if _r3.get("svg_path") else None
+            _ok_11a = _svg3 is not None and _svg3.exists() \
+                and _svg3.suffix == ".svg" \
+                and _svg3.stem == _p3.stem
+            out(f"  [{'PASS' if _ok_11a else 'FAIL'}] 11a 同名 .svg 落盘: "
+                f"{_svg3}")
+            if not _ok_11a:
+                fails.append("svg 母版落盘")
+            # 11b <text> 真文字（svg.fonttype='none' 生效）：svg 里应有
+            # <text 元素而不是把 x / mm 转成 path
+            if _ok_11a:
+                _svg_txt = _svg3.read_text(encoding="utf-8", errors="ignore")
+                _has_text = "<text" in _svg_txt and "x / mm" in _svg_txt
+                out(f"  [{'PASS' if _has_text else 'FAIL'}] 11b svg 保留 "
+                    f"<text> 真文字（svg.fonttype=none）")
+                if not _has_text:
+                    fails.append("svg <text>")
+            # 11c PNG 主产物不受影响（negative guard：svg 失败不该带崩 png）
+            _ok_11c = _r3["converged"] and Path(_r3["path"]).exists()
+            out(f"  [{'PASS' if _ok_11c else 'FAIL'}] 11c PNG 主产物照常收敛")
+            if not _ok_11c:
+                fails.append("svg 双出不影响 png")
+    except Exception as e:  # noqa: BLE001
+        out(f"  [FAIL] svg 母版双出: {type(e).__name__}: {e}")
+        fails.append("svg 母版双出")
 
     out(f"结论：{'全部通过' if not fails else '失败 ' + str(len(fails)) + ' 项: ' + str(fails)}")
     return 0 if not fails else 1
